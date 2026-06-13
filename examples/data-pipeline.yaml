@@ -1,0 +1,93 @@
+# Internal data pipeline that ingests, transforms, and loads analytics data.
+# Demonstrates internal exposure, cross-team trust boundaries for data sources,
+# and accepted risks around batch processing.
+
+metadata:
+  schema_version: "1.0"
+  repo: "acme/analytics-pipeline"
+  status: production
+  service_tier: standard
+  data_classification: operational
+  owner:
+    team: "data-eng"
+  last_reviewed: "2026-06-13"
+  scope:
+    out_of_scope:
+      - path: "dbt/models/marketing/**"
+        owner: "marketing-analytics"
+        rationale: "Marketing team owns their own dbt models"
+
+security_properties:
+  exposure: internal
+  platform: kubernetes
+  ephemeral: true
+  runs_as_root: false
+  privileged: false
+  read_only_root: true
+  network_isolated: true
+
+prerequisites:
+  - action: "poison pipeline input"
+    requires: "write access to source Kafka topic"
+    grants: "injection of crafted records into analytics warehouse"
+  - action: "exfiltrate warehouse data"
+    requires: ["pipeline service account credentials", "warehouse network access"]
+    grants: "read access to all analytics data in warehouse"
+  - action: "modify transformation logic"
+    requires: "repo merge rights + CI approval"
+    grants: "arbitrary data manipulation during ETL"
+
+relationships:
+  - repo: "acme/event-gateway"
+    type: data-source
+    trust_boundary: cross-team
+    description: "Produces raw events to Kafka; pipeline consumes them"
+  - repo: "acme/warehouse-config"
+    type: deploys-to
+    access_grants: "pipeline service account has write access to all warehouse schemas"
+    trust_boundary: cross-team
+  - repo: "acme/ml-training"
+    type: depends-on
+    trust_boundary: cross-team
+    description: "ML training reads pipeline output tables"
+
+dependencies:
+  known_unreachable:
+    - package: "apache-airflow"
+      cve: "CVE-2023-47265"
+      rationale: "XSS in Airflow UI; pipeline uses Airflow headless via CLI, no web UI exposed"
+      vex_justification: vulnerable_code_not_in_execute_path
+  base_images:
+    - image: "python:3.12-slim-bookworm"
+      pinned: true
+      eol: false
+
+accepted_risks:
+  - id: "AR-001"
+    finding_pattern: "SQL injection in dynamic query builder"
+    rationale: "Queries constructed from internal schema metadata, not user input; parameterized where external data enters"
+    mitigations: ["input validation on schema names", "parameterized queries for data values", "read-only replica for analytics queries"]
+    reviewed_by: "priya"
+    reviewed_date: "2026-06-01"
+    expires: "2026-12-01"
+  - id: "AR-002"
+    finding_pattern: "Broad IAM policy on warehouse service account"
+    rationale: "Pipeline needs write access to all schemas; scoped by database, not by table"
+    mitigations: ["database-level scoping", "audit logging on all warehouse writes", "credential rotation every 24h"]
+    reviewed_by: "priya"
+    reviewed_date: "2026-06-01"
+    expires: "2027-06-01"
+
+scanning_directives:
+  suppress:
+    - cwe: [CWE-312]
+      paths: ["**/fixtures/**", "**/seeds/**"]
+      rationale: "Synthetic test data for pipeline validation"
+  priority_areas:
+    - path: "src/connectors/"
+      reason: "Database connectors handle credentials and construct queries"
+    - path: "src/transforms/"
+      reason: "Data transformation logic that processes untrusted input records"
+  known_false_positive_patterns:
+    - pattern: "password.*=.*os\\.environ"
+      context: "Environment variable reads, not hardcoded passwords"

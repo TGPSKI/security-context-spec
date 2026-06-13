@@ -1,0 +1,433 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/TGPSKI/security-context-spec/main/schema/security-context-v1.schema.json",
+  "title": "Security Context Spec v1.0",
+  "description": "Structured, portable, machine-readable security context for code repositories.",
+  "type": "object",
+  "required": ["metadata"],
+  "additionalProperties": true,
+  "properties": {
+    "metadata": {
+      "type": "object",
+      "required": ["schema_version"],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0",
+          "description": "Schema version. Must be \"1.0\" for this specification."
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository identifier (e.g., \"org/repo-name\")"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["production", "staging", "dev-only", "deprecated", "archived", "experimental", "demo"],
+          "description": "Repository lifecycle status"
+        },
+        "service_tier": {
+          "type": "string",
+          "enum": ["critical", "standard", "best-effort", "internal-tooling"],
+          "description": "Service criticality tier"
+        },
+        "data_classification": {
+          "type": "string",
+          "enum": ["operational", "dev-data", "test-fixtures", "demo", "reference-only"],
+          "description": "Classification of data handled by this repository"
+        },
+        "owner": {
+          "type": "object",
+          "properties": {
+            "team": {
+              "type": "string",
+              "description": "Team that owns this repository"
+            }
+          },
+          "additionalProperties": false
+        },
+        "last_reviewed": {
+          "type": "string",
+          "format": "date",
+          "description": "ISO 8601 date when this file was last reviewed"
+        },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "out_of_scope": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["path", "owner"],
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Glob pattern for out-of-scope paths"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "description": "Team or entity that owns these paths"
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "description": "Why these paths are out of scope"
+                  }
+                }
+              }
+            },
+            "forked_from": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["repo"],
+                "additionalProperties": false,
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "description": "Upstream repository identifier"
+                  },
+                  "sync_strategy": {
+                    "type": "string",
+                    "enum": ["periodic", "on-demand", "frozen"],
+                    "description": "How upstream changes are incorporated"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "security_properties": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exposure": {
+          "type": "string",
+          "enum": ["public", "internal", "air-gapped"],
+          "description": "Network exposure level"
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["openshift", "kubernetes", "ecs", "lambda", "bare-metal", "ci-only", "not-deployed"],
+          "description": "Deployment platform"
+        },
+        "ephemeral": {
+          "type": "boolean",
+          "description": "Container/function destroyed after execution"
+        },
+        "runs_as_root": {
+          "type": "boolean",
+          "description": "Workload runs as root"
+        },
+        "privileged": {
+          "type": "boolean",
+          "description": "Container/process is privileged"
+        },
+        "read_only_root": {
+          "type": "boolean",
+          "description": "Root filesystem is read-only"
+        },
+        "has_waf": {
+          "type": "boolean",
+          "description": "WAF or service mesh in ingress path"
+        },
+        "network_isolated": {
+          "type": "boolean",
+          "description": "Workload in private network / VPC"
+        }
+      }
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["action", "requires", "grants"],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "What the attacker is trying to do"
+          },
+          "requires": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+            ],
+            "description": "What the attacker must already possess"
+          },
+          "grants": {
+            "type": "string",
+            "description": "What successful exploitation provides"
+          }
+        }
+      }
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "type"],
+        "additionalProperties": false,
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "Related repository identifier"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["data-source", "deploys-to", "depends-on", "forks", "configures", "upstream"],
+            "description": "Relationship type"
+          },
+          "access_grants": {
+            "type": "string",
+            "description": "What access to this repo grants over the related system"
+          },
+          "trust_boundary": {
+            "type": "string",
+            "enum": ["same-team", "cross-team", "cross-org", "external"],
+            "description": "Trust boundary classification"
+          },
+          "description": {
+            "type": "string",
+            "description": "Human-readable description of the relationship"
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "known_unreachable": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["package", "cve", "rationale"],
+            "additionalProperties": false,
+            "properties": {
+              "package": {
+                "type": "string",
+                "description": "Package identifier"
+              },
+              "cve": {
+                "type": "string",
+                "pattern": "^CVE-\\d{4}-\\d{4,}$",
+                "description": "CVE identifier"
+              },
+              "rationale": {
+                "type": "string",
+                "description": "Why the vulnerable code path is not reachable"
+              },
+              "vex_justification": {
+                "type": "string",
+                "enum": [
+                  "component_not_present",
+                  "vulnerable_code_not_present",
+                  "vulnerable_code_not_in_execute_path",
+                  "vulnerable_code_cannot_be_controlled_by_adversary",
+                  "inline_mitigations_already_exist"
+                ],
+                "description": "VEX justification category"
+              }
+            }
+          }
+        },
+        "base_images": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["image"],
+            "additionalProperties": false,
+            "properties": {
+              "image": {
+                "type": "string",
+                "description": "Image reference"
+              },
+              "pinned": {
+                "type": "boolean",
+                "description": "Whether the image tag/digest is pinned"
+              },
+              "eol": {
+                "type": "boolean",
+                "description": "Whether the base image is end-of-life"
+              },
+              "context": {
+                "type": "string",
+                "description": "Additional context about usage"
+              }
+            }
+          }
+        }
+      }
+    },
+    "accepted_risks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "finding_pattern", "rationale", "reviewed_by", "reviewed_date", "expires"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique identifier for this risk acceptance"
+          },
+          "cwe": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^CWE-\\d+$"
+            },
+            "description": "Applicable CWE identifiers"
+          },
+          "finding_pattern": {
+            "type": "string",
+            "description": "Pattern or description of the finding being accepted"
+          },
+          "rationale": {
+            "type": "string",
+            "description": "Why this risk is acceptable"
+          },
+          "mitigations": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Compensating controls in place"
+          },
+          "reviewed_by": {
+            "type": "string",
+            "description": "Who reviewed and approved this acceptance"
+          },
+          "reviewed_date": {
+            "type": "string",
+            "format": "date",
+            "description": "ISO 8601 date of review"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date",
+            "description": "ISO 8601 date when this acceptance expires"
+          },
+          "vex_status": {
+            "type": "string",
+            "enum": ["not_affected", "affected", "fixed", "under_investigation"],
+            "description": "VEX status"
+          },
+          "vex_justification": {
+            "type": "string",
+            "enum": [
+              "component_not_present",
+              "vulnerable_code_not_present",
+              "vulnerable_code_not_in_execute_path",
+              "vulnerable_code_cannot_be_controlled_by_adversary",
+              "inline_mitigations_already_exist"
+            ],
+            "description": "VEX justification category"
+          },
+          "vex_document": {
+            "type": "string",
+            "format": "uri",
+            "description": "Reference to external VEX document"
+          }
+        }
+      }
+    },
+    "scanning_directives": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "suppress": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["rationale"],
+            "additionalProperties": false,
+            "properties": {
+              "cwe": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^CWE-\\d+$"
+                },
+                "description": "CWE identifiers to suppress"
+              },
+              "paths": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Path glob patterns where suppression applies"
+              },
+              "rationale": {
+                "type": "string",
+                "description": "Why suppression is justified"
+              }
+            },
+            "anyOf": [
+              { "required": ["cwe"] },
+              { "required": ["paths"] }
+            ]
+          }
+        },
+        "priority_areas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Path glob pattern to prioritize"
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why this area deserves extra scrutiny"
+              }
+            }
+          }
+        },
+        "known_false_positive_patterns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["pattern", "context"],
+            "additionalProperties": false,
+            "properties": {
+              "pattern": {
+                "type": "string",
+                "description": "Regex pattern that matches false positive findings"
+              },
+              "paths": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Scope the pattern to specific path globs"
+              },
+              "context": {
+                "type": "string",
+                "description": "Why this pattern is a known false positive"
+              }
+            }
+          }
+        },
+        "exclude_repos": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["repo", "rationale"],
+            "additionalProperties": false,
+            "properties": {
+              "repo": {
+                "type": "string",
+                "description": "Repository to exclude from multi-repo scans"
+              },
+              "rationale": {
+                "type": "string",
+                "description": "Why this repo should be excluded"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

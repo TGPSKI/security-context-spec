@@ -1,0 +1,34 @@
+name: Feature Request
+description: Suggest a new field, section, or capability
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What scanner or workflow limitation does this address?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What would you add or change? Include YAML examples if possible.
+      render: yaml
+    validations:
+      required: true
+
+  - type: textarea
+    id: scanner-value
+    attributes:
+      label: Scanner value
+      description: "How does this satisfy the design principle? Does the proposed field change a finding or eliminate a discovery step?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: What other approaches did you consider?

@@ -1,0 +1,71 @@
+# AWS Lambda function triggered by S3 events.
+# Demonstrates serverless platform, ephemeral execution,
+# and air-gapped network (VPC-attached Lambda).
+
+metadata:
+  schema_version: "1.0"
+  repo: "acme/image-processor"
+  status: production
+  service_tier: standard
+  data_classification: operational
+  owner:
+    team: "media-eng"
+  last_reviewed: "2026-06-13"
+
+security_properties:
+  exposure: air-gapped
+  platform: lambda
+  ephemeral: true
+  runs_as_root: false
+  privileged: false
+  read_only_root: true
+  network_isolated: true
+
+prerequisites:
+  - action: "trigger image processing"
+    requires: "write access to ingest S3 bucket"
+    grants: "Lambda invocation with uploaded object as input"
+  - action: "exfiltrate processed images"
+    requires: ["Lambda execution context", "output S3 bucket write"]
+    grants: "read access to processed image data"
+  - action: "modify processing logic"
+    requires: "repo merge rights + CI pipeline approval"
+    grants: "arbitrary code execution in Lambda runtime"
+
+relationships:
+  - repo: "acme/media-frontend"
+    type: depends-on
+    trust_boundary: cross-team
+    description: "Frontend uploads images that trigger this function"
+  - repo: "acme/cdn-config"
+    type: deploys-to
+    access_grants: "processed images served via CDN; poisoned output reaches all users"
+    trust_boundary: cross-team
+
+dependencies:
+  known_unreachable:
+    - package: "Pillow"
+      cve: "CVE-2023-44271"
+      rationale: "DoS via large image; Lambda has 512MB memory limit and 30s timeout as natural mitigation"
+      vex_justification: inline_mitigations_already_exist
+  base_images:
+    - image: "public.ecr.aws/lambda/python:3.12"
+      pinned: true
+      eol: false
+
+accepted_risks:
+  - id: "AR-001"
+    finding_pattern: "Temporary file written to /tmp"
+    rationale: "Lambda /tmp is ephemeral, destroyed after invocation; no persistence risk"
+    mitigations: ["ephemeral runtime", "512MB /tmp limit", "no shared filesystem"]
+    reviewed_by: "carlos"
+    reviewed_date: "2026-06-01"
+    expires: "2027-06-01"
+
+scanning_directives:
+  suppress:
+    - cwe: [CWE-377]
+      rationale: "Insecure temp file findings not applicable; Lambda /tmp is process-isolated and ephemeral"
+  priority_areas:
+    - path: "src/transform/"
+      reason: "Parses untrusted image formats from external uploads"

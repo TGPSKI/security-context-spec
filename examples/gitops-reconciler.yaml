@@ -1,0 +1,109 @@
+# GitOps controller that reconciles desired state from a config repo
+# into target clusters. Demonstrates cross-repo trust, prerequisites,
+# and accepted risks for architectural tradeoffs.
+
+metadata:
+  schema_version: "1.0"
+  repo: "acme/cluster-reconciler"
+  status: production
+  service_tier: critical
+  data_classification: operational
+  owner:
+    team: "platform-eng"
+  last_reviewed: "2026-06-13"
+  scope:
+    out_of_scope:
+      - path: "vendor/**"
+        owner: "upstream"
+        rationale: "Vendored upstream dependencies, not maintained by this team"
+      - path: "deploy/base/**"
+        owner: "infra-platform"
+        rationale: "Shared base manifests owned by infrastructure team"
+    forked_from:
+      - repo: "acme-oss/gitops-controller"
+        sync_strategy: periodic
+
+security_properties:
+  exposure: internal
+  platform: kubernetes
+  ephemeral: false
+  runs_as_root: false
+  privileged: false
+  read_only_root: true
+  has_waf: false
+  network_isolated: true
+
+prerequisites:
+  - action: "modify controller input"
+    requires: "repo merge rights (2+ approvals)"
+    grants: "write access to desired state for all managed targets"
+  - action: "inject malicious payload via object storage"
+    requires: ["bucket write access", "encryption public key", "valid archive format"]
+    grants: "code execution in consumer pod"
+  - action: "exploit SSTI in template rendering"
+    requires: "repo merge rights"
+    grants: "arbitrary code execution in reconciler pod"
+
+relationships:
+  - repo: "acme/cluster-config"
+    type: data-source
+    access_grants: "merge rights grant write access to reconciler desired state"
+    trust_boundary: same-team
+  - repo: "acme-oss/gitops-controller"
+    type: upstream
+    trust_boundary: cross-org
+    description: "Upstream controller project, maintained by open-source community"
+
+dependencies:
+  known_unreachable:
+    - package: "go-jose/v3"
+      cve: "CVE-2024-28180"
+      rationale: "Transitive dep, vulnerable code path not invoked"
+      vex_justification: vulnerable_code_not_in_execute_path
+    - package: "golang.org/x/net"
+      cve: "CVE-2023-44487"
+      rationale: "HTTP/2 rapid reset; service not exposed to untrusted HTTP/2 clients"
+      vex_justification: vulnerable_code_cannot_be_controlled_by_adversary
+  base_images:
+    - image: "gcr.io/distroless/static-debian12:nonroot"
+      pinned: true
+      eol: false
+
+accepted_risks:
+  - id: "AR-001"
+    cwe: [CWE-1336]
+    finding_pattern: "Jinja2/Go template injection"
+    rationale: "Exploiting template injection requires merge rights, which already grant direct config control"
+    mitigations: ["pod security restricted profile", "merge approval required"]
+    reviewed_by: "alice"
+    reviewed_date: "2026-06-12"
+    expires: "2027-06-12"
+    vex_status: not_affected
+    vex_justification: inline_mitigations_already_exist
+  - id: "AR-002"
+    finding_pattern: "ClusterRole with cluster-wide Secret read"
+    rationale: "Known architectural tradeoff in multi-tenant GitOps; tracked in issue tracker"
+    mitigations: ["namespace-scoped RBAC layered on top", "audit logging enabled"]
+    reviewed_by: "bob"
+    reviewed_date: "2026-06-12"
+    expires: "2026-12-12"
+
+scanning_directives:
+  suppress:
+    - cwe: [CWE-312]
+      paths: ["**/testdata/**", "**/fixtures/**"]
+      rationale: "Test data with fake credentials, not production secrets"
+    - cwe: [CWE-295]
+      paths: ["Dockerfile", "build/**"]
+      rationale: "Build-time TLS skip for internal CA, not runtime"
+  priority_areas:
+    - path: "pkg/secrets/"
+      reason: "Handles secret store tokens and decryption"
+    - path: "pkg/exec/"
+      reason: "Constructs shell commands from API-sourced input"
+  known_false_positive_patterns:
+    - pattern: "hardcoded.*secret.*default"
+      context: "Framework defaults with self-documenting names like 'dev-secret-key-change-in-production'"
+    - pattern: "curl.*-k"
+      paths: ["Dockerfile"]
+      context: "Build-time download of internal CA cert, not runtime TLS bypass"

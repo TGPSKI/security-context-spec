@@ -1,0 +1,71 @@
+# Infrastructure-as-code repository managed via Terraform and Atlantis.
+# Demonstrates not-deployed platform, IaC-specific prerequisites,
+# and accepted risks for known security group patterns.
+
+metadata:
+  schema_version: "1.0"
+  repo: "acme/cloud-infrastructure"
+  status: production
+  service_tier: critical
+  data_classification: operational
+  owner:
+    team: "platform-eng"
+  last_reviewed: "2026-06-13"
+  scope:
+    out_of_scope:
+      - path: "modules/legacy-vpc/**"
+        owner: "network-eng"
+        rationale: "Owned and maintained by network engineering team"
+
+security_properties:
+  exposure: internal
+  platform: not-deployed
+  network_isolated: true
+
+prerequisites:
+  - action: "modify infrastructure"
+    requires: "repo merge rights (2+ approvals) + Atlantis plan approval"
+    grants: "write access to AWS infrastructure via Terraform apply"
+  - action: "exfiltrate state secrets"
+    requires: ["S3 state bucket access", "KMS decrypt permission"]
+    grants: "read access to all Terraform-managed secrets in state"
+
+relationships:
+  - repo: "acme/order-service"
+    type: configures
+    access_grants: "merge rights grant control over RDS, ElastiCache, and IAM for order-service"
+    trust_boundary: cross-team
+  - repo: "acme/platform-config"
+    type: depends-on
+    trust_boundary: same-team
+    description: "Reads shared VPC and networking configuration"
+
+accepted_risks:
+  - id: "AR-001"
+    finding_pattern: "SG 0.0.0.0/0 on database port"
+    rationale: "Database in private subnet, publicly_accessible=false, VPC + NACL protection"
+    mitigations: ["private subnet", "VPC", "NACLs", "publicly_accessible=false", "IAM auth"]
+    reviewed_by: "bob"
+    reviewed_date: "2026-06-01"
+    expires: "2027-06-01"
+  - id: "AR-002"
+    finding_pattern: "Wildcard IAM action"
+    rationale: "Scoped to specific resource ARNs; required for EKS node group management"
+    mitigations: ["resource-level restriction", "condition keys", "CloudTrail audit"]
+    reviewed_by: "bob"
+    reviewed_date: "2026-06-01"
+    expires: "2026-12-01"
+
+scanning_directives:
+  suppress:
+    - cwe: [CWE-312]
+      paths: ["**/examples/**", "**/test/**"]
+      rationale: "Example values and test fixtures, not real credentials"
+  priority_areas:
+    - path: "modules/iam/"
+      reason: "IAM policies control access to all managed infrastructure"
+    - path: "modules/rds/"
+      reason: "Database configuration with encryption and access controls"
+  known_false_positive_patterns:
+    - pattern: "password.*=.*var\\."
+      context: "Terraform variable references, not hardcoded passwords"

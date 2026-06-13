@@ -1,0 +1,73 @@
+# Internal Kubernetes service with dependencies, accepted risks, and scanning directives
+
+metadata:
+  schema_version: "1.0"
+  repo: "acme/order-service"
+  status: production
+  service_tier: critical
+  data_classification: operational
+  owner:
+    team: "commerce-eng"
+  last_reviewed: "2026-06-13"
+
+security_properties:
+  exposure: internal
+  platform: kubernetes
+  ephemeral: false
+  runs_as_root: false
+  privileged: false
+  read_only_root: true
+  has_waf: true
+  network_isolated: true
+
+prerequisites:
+  - action: "modify application behavior"
+    requires: "repo merge rights (2+ approvals)"
+    grants: "control over order processing logic"
+  - action: "access database credentials"
+    requires: "namespace secret read permissions"
+    grants: "read/write access to order database"
+
+relationships:
+  - repo: "acme/payment-gateway"
+    type: depends-on
+    trust_boundary: same-team
+    description: "Calls payment gateway for transaction processing"
+  - repo: "acme/platform-config"
+    type: data-source
+    access_grants: "merge rights grant control over deployment configuration"
+    trust_boundary: cross-team
+
+dependencies:
+  known_unreachable:
+    - package: "golang.org/x/net"
+      cve: "CVE-2023-44487"
+      rationale: "HTTP/2 rapid reset; service not exposed to untrusted HTTP/2 clients"
+      vex_justification: vulnerable_code_cannot_be_controlled_by_adversary
+  base_images:
+    - image: "gcr.io/distroless/static-debian12:nonroot"
+      pinned: true
+      eol: false
+
+accepted_risks:
+  - id: "AR-001"
+    cwe: [CWE-319]
+    finding_pattern: "Cleartext HTTP between internal services"
+    rationale: "Service mesh provides mTLS for all intra-cluster traffic"
+    mitigations: ["Istio mTLS strict mode", "network policy restricts egress"]
+    reviewed_by: "alice"
+    reviewed_date: "2026-06-01"
+    expires: "2027-06-01"
+    vex_status: not_affected
+    vex_justification: inline_mitigations_already_exist
+
+scanning_directives:
+  suppress:
+    - cwe: [CWE-312]
+      paths: ["**/testdata/**", "**/fixtures/**"]
+      rationale: "Test data with fake credentials, not production secrets"
+  priority_areas:
+    - path: "src/payment/"
+      reason: "Handles financial transactions and PCI-scoped data"
+    - path: "src/auth/"
+      reason: "Session management and token validation"

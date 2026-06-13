@@ -1,0 +1,70 @@
+# Published open-source library (npm/PyPI/crates.io).
+# Demonstrates not-deployed platform, supply chain focus,
+# and scanning directives for example code.
+
+metadata:
+  schema_version: "1.0"
+  repo: "acme/http-retry"
+  status: production
+  service_tier: best-effort
+  data_classification: reference-only
+  owner:
+    team: "oss-maintainers"
+  last_reviewed: "2026-06-13"
+  scope:
+    out_of_scope:
+      - path: "docs/examples/**"
+        owner: "community"
+        rationale: "Community-contributed examples, not maintained code"
+
+security_properties:
+  exposure: public
+  platform: not-deployed
+
+prerequisites:
+  - action: "publish malicious version"
+    requires: ["npm publish token", "2FA on npm account"]
+    grants: "code execution in all downstream consumers"
+  - action: "inject backdoor via PR"
+    requires: "repo merge rights (maintainer review required)"
+    grants: "code execution in all downstream consumers after release"
+
+relationships:
+  - repo: "acme/api-sdk"
+    type: depends-on
+    trust_boundary: same-team
+    description: "Primary consumer; uses http-retry for all API calls"
+
+dependencies:
+  known_unreachable:
+    - package: "node-fetch"
+      cve: "CVE-2022-0235"
+      rationale: "Header leak requires redirect to attacker-controlled URL; library does not follow redirects"
+      vex_justification: vulnerable_code_not_in_execute_path
+
+accepted_risks:
+  - id: "AR-001"
+    finding_pattern: "eval() in test harness"
+    rationale: "Test-only code; eval used to dynamically generate timeout scenarios, never shipped"
+    mitigations: ["test-only file", "not included in published package"]
+    reviewed_by: "maintainer-a"
+    reviewed_date: "2026-06-01"
+    expires: "2027-06-01"
+
+scanning_directives:
+  suppress:
+    - cwe: [CWE-312]
+      paths: ["**/examples/**", "**/test/**"]
+      rationale: "Example code with placeholder tokens and test fixtures"
+    - cwe: [CWE-295]
+      paths: ["**/test/**"]
+      rationale: "Tests intentionally disable TLS verification against localhost mock server"
+  priority_areas:
+    - path: "src/"
+      reason: "Core library code shipped to all consumers"
+  known_false_positive_patterns:
+    - pattern: "Bearer.*example"
+      context: "Documentation examples with placeholder auth tokens"
+  exclude_repos:
+    - repo: "acme/http-retry-website"
+      rationale: "Marketing site, not part of the library codebase"

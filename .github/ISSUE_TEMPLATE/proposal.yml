@@ -1,0 +1,52 @@
+name: Spec Proposal
+description: Propose a schema change via the decision process
+labels: ["proposal"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Proposals that change the schema go through the [decision process](/CONTRIBUTING.md).
+        This template captures the key information. A full proposal document can be created with `make proposal NAME=your-name`.
+
+  - type: input
+    id: target-version
+    attributes:
+      label: Target spec version
+      placeholder: "1.1"
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What problem or opportunity motivates this proposal?
+    validations:
+      required: true
+
+  - type: textarea
+    id: schema-changes
+    attributes:
+      label: Schema changes
+      description: Show the YAML shape of new or modified sections/fields.
+      render: yaml
+    validations:
+      required: true
+
+  - type: textarea
+    id: scanner-value
+    attributes:
+      label: Scanner value
+      description: "For each new field: does it change a finding or eliminate a discovery step?"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: breaking
+    attributes:
+      label: Backward compatible?
+      options:
+        - "Yes — additive only (minor version)"
+        - "No — breaking change (major version)"
+    validations:
+      required: true

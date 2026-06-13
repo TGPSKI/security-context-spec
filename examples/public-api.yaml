@@ -1,0 +1,93 @@
+# Public-facing REST API behind a CDN and WAF.
+# Demonstrates public exposure, prerequisite chains for admin actions,
+# and accepted risks common in API services.
+
+metadata:
+  schema_version: "1.0"
+  repo: "acme/billing-api"
+  status: production
+  service_tier: critical
+  data_classification: operational
+  owner:
+    team: "billing-eng"
+  last_reviewed: "2026-06-13"
+
+security_properties:
+  exposure: public
+  platform: kubernetes
+  ephemeral: false
+  runs_as_root: false
+  privileged: false
+  read_only_root: true
+  has_waf: true
+  network_isolated: false
+
+prerequisites:
+  - action: "access customer billing data"
+    requires: ["valid OAuth2 token", "billing:read scope"]
+    grants: "read access to own account billing records"
+  - action: "modify subscription"
+    requires: ["valid OAuth2 token", "billing:write scope", "MFA challenge"]
+    grants: "write access to own account subscription"
+  - action: "access admin endpoints"
+    requires: ["internal network", "admin role", "MFA"]
+    grants: "read/write access to all customer billing data"
+
+relationships:
+  - repo: "acme/payment-processor"
+    type: depends-on
+    trust_boundary: same-team
+    description: "Delegates payment execution to PCI-compliant processor"
+  - repo: "acme/customer-service"
+    type: depends-on
+    trust_boundary: cross-team
+    description: "Reads customer profile data for billing context"
+  - repo: "acme-vendor/payments-sdk"
+    type: depends-on
+    trust_boundary: external
+    description: "Third-party payment SDK"
+
+dependencies:
+  known_unreachable:
+    - package: "github.com/dgrijalva/jwt-go"
+      cve: "CVE-2020-26160"
+      rationale: "Replaced by golang-jwt/jwt/v5 in v2.0; old package present as transitive dep only"
+      vex_justification: vulnerable_code_not_present
+  base_images:
+    - image: "gcr.io/distroless/static-debian12:nonroot"
+      pinned: true
+      eol: false
+
+accepted_risks:
+  - id: "AR-001"
+    cwe: [CWE-352]
+    finding_pattern: "No CSRF protection"
+    rationale: "API-only service using Bearer tokens; no browser sessions or cookies"
+    mitigations: ["Bearer token auth", "no cookie-based sessions", "CORS restricted"]
+    reviewed_by: "dana"
+    reviewed_date: "2026-06-01"
+    expires: "2027-06-01"
+  - id: "AR-002"
+    finding_pattern: "Debug endpoints enabled"
+    rationale: "Debug endpoints disabled in production via environment flag; only enabled in staging"
+    mitigations: ["environment-gated", "internal network only in staging"]
+    reviewed_by: "dana"
+    reviewed_date: "2026-06-01"
+    expires: "2026-12-01"
+
+scanning_directives:
+  suppress:
+    - cwe: [CWE-312]
+      paths: ["**/testdata/**", "**/mock/**"]
+      rationale: "Test fixtures with fake card numbers (4242-4242-4242-4242), not real PAN data"
+  priority_areas:
+    - path: "internal/auth/"
+      reason: "OAuth2 token validation and scope enforcement"
+    - path: "internal/webhook/"
+      reason: "Processes inbound payment webhooks with signature verification"
+  known_false_positive_patterns:
+    - pattern: "test_key_.*"
+      context: "Test-mode API keys, not production secrets"
+    - pattern: "4242.*4242"
+      paths: ["**/testdata/**"]
+      context: "Test card number, not real PAN"

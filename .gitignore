@@ -1,0 +1,15 @@
+# Go
+tools/validate/security-context-validate
+skills/generate-security-context/scripts/security-context-scan
+*.exe
+
+# Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# OS
+Thumbs.db

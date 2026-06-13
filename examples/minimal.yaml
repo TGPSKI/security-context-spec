@@ -1,0 +1,8 @@
+# Bare minimum valid .security-context.yaml
+metadata:
+  schema_version: "1.0"
+  repo: "acme/hello-world"
+  status: production
+  owner:
+    team: "backend-eng"
+  last_reviewed: "2026-06-13"
