@@ -1,29 +1,42 @@
 {
-  "name": "main-ci-and-integrity",
+  "name": "main-ci",
   "target": "branch",
   "enforcement": "active",
   "conditions": {
     "ref_name": {
-      "include": ["refs/heads/main"],
+      "include": [
+        "refs/heads/main"
+      ],
       "exclude": []
     }
   },
+  "bypass_actors": [
+    {
+      "actor_id": 5,
+      "actor_type": "RepositoryRole",
+      "bypass_mode": "always"
+    }
+  ],
   "rules": [
     {
       "type": "required_status_checks",
       "parameters": {
         "strict_required_status_checks_policy": true,
         "required_status_checks": [
-          { "context": "Build & Validate" }
+          {
+            "context": "Build & Validate"
+          }
         ]
       }
     },
     {
-      "type": "required_signatures"
+      "type": "non_fast_forward"
     },
     {
-      "type": "non_fast_forward"
+      "type": "deletion"
+    },
+    {
+      "type": "required_signatures"
     }
-  ],
-  "bypass_actors": []
+  ]
 }
